@@ -33,6 +33,10 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
     private var lastTextMode = Mode.ABC
     private var isUpperCase = false
 
+    private var currentTheme = SettingsManager.themes[0]
+    private var fontScale = 1.0f
+    private var vibrationEnabled = true
+
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var vibrator: Vibrator? = null
@@ -89,6 +93,13 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         @Suppress("DEPRECATION")
         vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        loadSettings()
+    }
+
+    private fun loadSettings() {
+        currentTheme = SettingsManager.getTheme(this)
+        fontScale = SettingsManager.getFontScale(this)
+        vibrationEnabled = SettingsManager.isVibrationEnabled(this)
     }
 
     override fun onInit(status: Int) {
@@ -97,10 +108,12 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             ttsReady = true
         }
     }
+
     override fun onCreateInputView(): View {
+        loadSettings()
         rootLayout = TouchSlideLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(currentTheme.bgColor)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -110,9 +123,9 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
 
         previewText = TextView(this).apply {
             text = "Ведите пальцем по буквам"
-            textSize = 26f
-            setTextColor(Color.YELLOW)
-            setBackgroundColor(Color.parseColor("#111111"))
+            textSize = 24f * fontScale
+            setTextColor(currentTheme.keyTextColor)
+            setBackgroundColor(currentTheme.previewBgColor)
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
             setPadding(8, 12, 8, 12)
@@ -122,6 +135,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             )
         }
         rootLayout.addView(previewText)
+
         keysContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -137,6 +151,14 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        loadSettings()
+        if (::rootLayout.isInitialized) {
+            rootLayout.setBackgroundColor(currentTheme.bgColor)
+            previewText.setTextColor(currentTheme.keyTextColor)
+            previewText.setBackgroundColor(currentTheme.previewBgColor)
+            previewText.textSize = 24f * fontScale
+        }
+
         val inputClass = info?.inputType?.and(InputType.TYPE_MASK_CLASS) ?: InputType.TYPE_CLASS_TEXT
         val isNumericField = inputClass == InputType.TYPE_CLASS_NUMBER ||
                 inputClass == InputType.TYPE_CLASS_PHONE ||
@@ -150,6 +172,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         }
         if (::keysContainer.isInitialized) buildKeyboard()
     }
+
     private fun checkAutoCaps() {
         val before = currentInputConnection?.getTextBeforeCursor(3, 0)?.toString() ?: ""
         isUpperCase = before.isEmpty() ||
@@ -165,9 +188,9 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         activeKey = null
 
         val topBar = createRow(dp(60))
-        topBar.addView(createKey("🎤 ГОЛОС", "VOICE", 1.2f, Color.parseColor("#004400"), Color.WHITE, 18f))
-        topBar.addView(createKey("🔊 ЧИТАТЬ", "READ", 1.2f, Color.parseColor("#002B5C"), Color.WHITE, 18f))
-        topBar.addView(createKey("⌫ УДАЛИТЬ", "DEL", 1.2f, Color.parseColor("#660000"), Color.WHITE, 18f))
+        topBar.addView(createKey("🎤 ГОЛОС", "VOICE", 1.2f, Color.parseColor("#004400"), Color.WHITE, 17f * fontScale))
+        topBar.addView(createKey("🔊 ЧИТАТЬ", "READ", 1.2f, Color.parseColor("#002B5C"), Color.WHITE, 17f * fontScale))
+        topBar.addView(createKey("⌫ УДАЛИТЬ", "DEL", 1.2f, Color.parseColor("#660000"), Color.WHITE, 17f * fontScale))
         keysContainer.addView(topBar)
 
         val rows = when (currentMode) {
@@ -176,6 +199,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             Mode.EN -> enRows
             Mode.NUM -> numRows
         }
+
         val rowHeight = when (currentMode) {
             Mode.ABC -> dp(54)
             Mode.QWERTY -> dp(68)
@@ -183,12 +207,13 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             Mode.NUM -> dp(62)
         }
 
-        val fontSize = when (currentMode) {
+        val baseFontSize = when (currentMode) {
             Mode.ABC -> 24f
-            Mode.QWERTY -> 20f
+            Mode.QWERTY -> 19f
             Mode.EN -> 24f
             Mode.NUM -> 28f
         }
+        val fontSize = baseFontSize * fontScale
 
         val locale = if (currentMode == Mode.EN) Locale.US else Locale("ru", "RU")
 
@@ -197,13 +222,23 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             for (symbol in row) {
                 val isLetter = symbol.length == 1 && symbol[0].isLetter()
                 val displayLabel = if (isLetter && !isUpperCase) symbol.lowercase(locale) else symbol
-                rowLayout.addView(createKey(displayLabel, symbol, 1f, Color.parseColor("#1A1A1A"), Color.YELLOW, fontSize))
+                rowLayout.addView(
+                    createKey(
+                        displayLabel,
+                        symbol,
+                        1f,
+                        currentTheme.keyBgColor,
+                        currentTheme.keyTextColor,
+                        fontSize
+                    )
+                )
             }
             keysContainer.addView(rowLayout)
         }
+
         val bottomBar = createRow(dp(60))
         val numLabel = if (currentMode == Mode.NUM) "АБВ" else "123"
-        bottomBar.addView(createKey(numLabel, "TOGGLE_NUM", 1.0f, Color.parseColor("#333300"), Color.YELLOW, 17f))
+        bottomBar.addView(createKey(numLabel, "TOGGLE_NUM", 1.0f, Color.parseColor("#333300"), currentTheme.keyTextColor, 16f * fontScale))
 
         val layoutLabel = when (currentMode) {
             Mode.ABC -> "ЙЦУ"
@@ -211,14 +246,14 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             Mode.EN -> "АБВ"
             Mode.NUM -> "ЯЗЫК"
         }
-        bottomBar.addView(createKey(layoutLabel, "TOGGLE_LAYOUT", 1.0f, Color.parseColor("#333300"), Color.YELLOW, 17f))
+        bottomBar.addView(createKey(layoutLabel, "TOGGLE_LAYOUT", 1.0f, Color.parseColor("#333300"), currentTheme.keyTextColor, 16f * fontScale))
 
         val shiftBg = if (isUpperCase) Color.parseColor("#006600") else Color.parseColor("#333300")
-        val shiftText = if (isUpperCase) Color.WHITE else Color.YELLOW
-        bottomBar.addView(createKey("⬆", "SHIFT", 0.9f, shiftBg, shiftText, 22f))
+        val shiftText = if (isUpperCase) Color.WHITE else currentTheme.keyTextColor
+        bottomBar.addView(createKey("⬆", "SHIFT", 0.9f, shiftBg, shiftText, 22f * fontScale))
 
-        bottomBar.addView(createKey("ПРОБЕЛ", "SPACE", 2.1f, Color.parseColor("#222222"), Color.WHITE, 18f))
-        bottomBar.addView(createKey("↵ ВВОД", "ENTER", 1.2f, Color.parseColor("#004400"), Color.WHITE, 17f))
+        bottomBar.addView(createKey("ПРОБЕЛ", "SPACE", 2.1f, Color.parseColor("#222222"), Color.WHITE, 17f * fontScale))
+        bottomBar.addView(createKey("↵ ВВОД", "ENTER", 1.2f, Color.parseColor("#004400"), Color.WHITE, 16f * fontScale))
         keysContainer.addView(bottomBar)
     }
 
@@ -231,6 +266,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             )
         }
     }
+
     private fun createKey(
         label: String,
         action: String,
@@ -239,7 +275,16 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         textColor: Int,
         textSizeSp: Float
     ): KeyButton {
-        val btn = KeyButton(this, label, action, bgColor, textColor).apply {
+        val btn = KeyButton(
+            this,
+            label,
+            action,
+            bgColor,
+            textColor,
+            currentTheme.borderColor,
+            currentTheme.highlightBgColor,
+            currentTheme.highlightTextColor
+        ).apply {
             text = label
             textSize = textSizeSp
             setTypeface(null, Typeface.BOLD)
@@ -255,6 +300,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         keyViews.add(btn)
         return btn
     }
+
     private fun handleSlide(x: Float, y: Float) {
         val found = findKeyAt(x, y)
         if (found != activeKey) {
@@ -285,6 +331,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         }
         previewText.text = "Ведите пальцем по буквам"
     }
+
     private fun findKeyAt(x: Float, y: Float): KeyButton? {
         val rootLoc = IntArray(2)
         rootLayout.getLocationOnScreen(rootLoc)
@@ -339,6 +386,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             }
         }
     }
+
     private fun executeKey(key: KeyButton) {
         val ic = currentInputConnection ?: return
         when (key.action) {
@@ -396,7 +444,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
                     Mode.NUM -> "Цифры"
                 }
                 speak(modeName)
-             }
+            }
             else -> {
                 val locale = if (currentMode == Mode.EN) Locale.US else Locale("ru", "RU")
                 val isLetter = key.action.length == 1 && key.action[0].isLetter()
@@ -416,7 +464,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
 
     private fun toggleVoiceInput() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            speak("Сначала разрешите микрофон в приложении Крупная Клавиатура")
+            speak("Сначала разрешите микрофон в приложении Клавиатура для слабовидящих")
             return
         }
         if (isListening) {
@@ -424,7 +472,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             isListening = false
             speak("Запись остановлена")
             return
-        } 
+        }
         try {
             speechRecognizer?.destroy()
             speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
@@ -480,12 +528,14 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
     }
 
     private fun vibrate(ms: Long) {
+        if (!vibrationEnabled) return
         vibrator?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
     private fun dp(value: Int): Int {
         return (value * resources.displayMetrics.density).toInt()
-    } 
+    }
+
     override fun onDestroy() {
         tts?.stop()
         tts?.shutdown()
@@ -518,27 +568,31 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             return true
         }
     }
+
     private class KeyButton(
         context: Context,
         val label: String,
         val action: String,
         private val normalBg: Int,
-        private val normalText: Int
+        private val normalText: Int,
+        private val borderColor: Int,
+        private val highlightBg: Int,
+        private val highlightText: Int
     ) : TextView(context) {
 
         fun setHighlighted(highlighted: Boolean) {
             val bg = GradientDrawable().apply {
                 cornerRadius = 10f
                 if (highlighted) {
-                    setColor(Color.YELLOW)
+                    setColor(highlightBg)
                     setStroke(4, Color.WHITE)
                 } else {
                     setColor(normalBg)
-                    setStroke(2, Color.YELLOW)
+                    setStroke(2, borderColor)
                 }
             }
             background = bg
-            setTextColor(if (highlighted) Color.BLACK else normalText)
+            setTextColor(if (highlighted) highlightText else normalText)
         }
     }
 }
