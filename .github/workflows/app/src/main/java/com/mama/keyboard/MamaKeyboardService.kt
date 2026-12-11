@@ -59,7 +59,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         listOf("Ф", "Ы", "В", "А", "П", "Р", "О", "Л", "Д", "Ж", "Э"),
         listOf("Я", "Ч", "С", "М", "И", "Т", "Ь", "Б", "Ю", "Ё", "Ъ")
     )
-    
+
     private val enRows = listOf(
         listOf("A", "B", "C", "D", "E", "F"),
         listOf("G", "H", "I", "J", "K", "L"),
@@ -97,7 +97,6 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             ttsReady = true
         }
     }
-
     override fun onCreateInputView(): View {
         rootLayout = TouchSlideLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -123,7 +122,6 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             )
         }
         rootLayout.addView(previewText)
-
         keysContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -136,7 +134,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         buildKeyboard()
         return rootLayout
     }
-    
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         val inputClass = info?.inputType?.and(InputType.TYPE_MASK_CLASS) ?: InputType.TYPE_CLASS_TEXT
@@ -145,20 +143,13 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
                 inputClass == InputType.TYPE_CLASS_DATETIME
 
         if (isNumericField) {
-            if (currentMode != Mode.NUM) {
-                currentMode = Mode.NUM
-            }
+            if (currentMode != Mode.NUM) currentMode = Mode.NUM
         } else {
-            if (currentMode == Mode.NUM) {
-                currentMode = lastTextMode
-            }
+            if (currentMode == Mode.NUM) currentMode = lastTextMode
             checkAutoCaps()
         }
-        if (::keysContainer.isInitialized) {
-            buildKeyboard()
-        }
+        if (::keysContainer.isInitialized) buildKeyboard()
     }
-
     private fun checkAutoCaps() {
         val before = currentInputConnection?.getTextBeforeCursor(3, 0)?.toString() ?: ""
         isUpperCase = before.isEmpty() ||
@@ -185,7 +176,6 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             Mode.EN -> enRows
             Mode.NUM -> numRows
         }
-
         val rowHeight = when (currentMode) {
             Mode.ABC -> dp(54)
             Mode.QWERTY -> dp(68)
@@ -211,7 +201,6 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             }
             keysContainer.addView(rowLayout)
         }
-
         val bottomBar = createRow(dp(60))
         val numLabel = if (currentMode == Mode.NUM) "АБВ" else "123"
         bottomBar.addView(createKey(numLabel, "TOGGLE_NUM", 1.0f, Color.parseColor("#333300"), Color.YELLOW, 17f))
@@ -232,7 +221,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         bottomBar.addView(createKey("↵ ВВОД", "ENTER", 1.2f, Color.parseColor("#004400"), Color.WHITE, 17f))
         keysContainer.addView(bottomBar)
     }
-    
+
     private fun createRow(heightPx: Int): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -242,7 +231,6 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             )
         }
     }
-
     private fun createKey(
         label: String,
         action: String,
@@ -267,7 +255,6 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         keyViews.add(btn)
         return btn
     }
-
     private fun handleSlide(x: Float, y: Float) {
         val found = findKeyAt(x, y)
         if (found != activeKey) {
@@ -298,7 +285,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         }
         previewText.text = "Ведите пальцем по буквам"
     }
-        private fun findKeyAt(x: Float, y: Float): KeyButton? {
+    private fun findKeyAt(x: Float, y: Float): KeyButton? {
         val rootLoc = IntArray(2)
         rootLayout.getLocationOnScreen(rootLoc)
         val screenX = rootLoc[0] + x
@@ -351,8 +338,8 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
                 if (isLetter && isUpperCase) "Большая $baseName" else baseName
             }
         }
-
-        private fun executeKey(key: KeyButton) {
+    }
+    private fun executeKey(key: KeyButton) {
         val ic = currentInputConnection ?: return
         when (key.action) {
             "VOICE" -> toggleVoiceInput()
@@ -409,7 +396,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
                     Mode.NUM -> "Цифры"
                 }
                 speak(modeName)
-            }
+             }
             else -> {
                 val locale = if (currentMode == Mode.EN) Locale.US else Locale("ru", "RU")
                 val isLetter = key.action.length == 1 && key.action[0].isLetter()
@@ -437,8 +424,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             isListening = false
             speak("Запись остановлена")
             return
-        }
-
+        } 
         try {
             speechRecognizer?.destroy()
             speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
@@ -485,8 +471,9 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             isListening = false
             speak("Голосовой ввод недоступен на этом телефоне")
         }
+    }
 
-        private fun speak(text: String) {
+    private fun speak(text: String) {
         if (ttsReady) {
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "key_${System.currentTimeMillis()}")
         }
@@ -498,8 +485,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
 
     private fun dp(value: Int): Int {
         return (value * resources.displayMetrics.density).toInt()
-    }
-
+    } 
     override fun onDestroy() {
         tts?.stop()
         tts?.shutdown()
@@ -532,7 +518,6 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             return true
         }
     }
-
     private class KeyButton(
         context: Context,
         val label: String,
