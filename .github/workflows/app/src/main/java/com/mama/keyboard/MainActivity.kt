@@ -96,3 +96,4 @@ class MainActivity : Activity() {
             setOnClickListener { onClick() }
         }
     }
+} 
