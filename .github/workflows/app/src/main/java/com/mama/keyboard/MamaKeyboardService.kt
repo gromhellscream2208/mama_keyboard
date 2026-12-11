@@ -15,6 +15,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -26,9 +27,12 @@ import java.util.Locale
 
 class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
 
-    private enum class Mode { ABC, QWERTY, NUM }
+    private enum class Mode { ABC, QWERTY, EN, NUM }
 
     private var currentMode = Mode.ABC
+    private var lastTextMode = Mode.ABC
+    private var isUpperCase = false
+
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var vibrator: Vibrator? = null
@@ -55,6 +59,14 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         listOf("Ф", "Ы", "В", "А", "П", "Р", "О", "Л", "Д", "Ж", "Э"),
         listOf("Я", "Ч", "С", "М", "И", "Т", "Ь", "Б", "Ю", "Ё", "Ъ")
     )
+    
+    private val enRows = listOf(
+        listOf("A", "B", "C", "D", "E", "F"),
+        listOf("G", "H", "I", "J", "K", "L"),
+        listOf("M", "N", "O", "P", "Q", "R"),
+        listOf("S", "T", "U", "V", "W", "X"),
+        listOf("Y", "Z", "@", ".", "_", "-")
+    )
 
     private val numRows = listOf(
         listOf("1", "2", "3"),
@@ -62,6 +74,14 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         listOf("7", "8", "9"),
         listOf(".", "0", ","),
         listOf("+", "-", "?", "!", "@")
+    )
+
+    private val latinNames = mapOf(
+        "A" to "эй", "B" to "би", "C" to "си", "D" to "ди", "E" to "и", "F" to "эф",
+        "G" to "джи", "H" to "эйч", "I" to "ай", "J" to "джей", "K" to "кей", "L" to "эл",
+        "M" to "эм", "N" to "эн", "O" to "оу", "P" to "пи", "Q" to "кью", "R" to "ар",
+        "S" to "эс", "T" to "ти", "U" to "ю", "V" to "ви", "W" to "дабл ю", "X" to "икс",
+        "Y" to "вай", "Z" to "зет"
     )
 
     override fun onCreate() {
@@ -89,7 +109,6 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             setPadding(4, 8, 4, 12)
         }
 
-        // Верхняя полоса предпросмотра
         previewText = TextView(this).apply {
             text = "Ведите пальцем по буквам"
             textSize = 26f
@@ -117,58 +136,103 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         buildKeyboard()
         return rootLayout
     }
+    
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        val inputClass = info?.inputType?.and(InputType.TYPE_MASK_CLASS) ?: InputType.TYPE_CLASS_TEXT
+        val isNumericField = inputClass == InputType.TYPE_CLASS_NUMBER ||
+                inputClass == InputType.TYPE_CLASS_PHONE ||
+                inputClass == InputType.TYPE_CLASS_DATETIME
+
+        if (isNumericField) {
+            if (currentMode != Mode.NUM) {
+                currentMode = Mode.NUM
+            }
+        } else {
+            if (currentMode == Mode.NUM) {
+                currentMode = lastTextMode
+            }
+            checkAutoCaps()
+        }
+        if (::keysContainer.isInitialized) {
+            buildKeyboard()
+        }
+    }
+
+    private fun checkAutoCaps() {
+        val before = currentInputConnection?.getTextBeforeCursor(3, 0)?.toString() ?: ""
+        isUpperCase = before.isEmpty() ||
+                before.endsWith(". ") ||
+                before.endsWith("! ") ||
+                before.endsWith("? ") ||
+                before.endsWith("\n")
+    }
 
     private fun buildKeyboard() {
         keysContainer.removeAllViews()
         keyViews.clear()
         activeKey = null
 
-        // Верхняя панель управления: ГОЛОС | ЧИТАТЬ | УДАЛИТЬ
         val topBar = createRow(dp(60))
         topBar.addView(createKey("🎤 ГОЛОС", "VOICE", 1.2f, Color.parseColor("#004400"), Color.WHITE, 18f))
         topBar.addView(createKey("🔊 ЧИТАТЬ", "READ", 1.2f, Color.parseColor("#002B5C"), Color.WHITE, 18f))
         topBar.addView(createKey("⌫ УДАЛИТЬ", "DEL", 1.2f, Color.parseColor("#660000"), Color.WHITE, 18f))
         keysContainer.addView(topBar)
 
-        // Основная сетка клавиш
         val rows = when (currentMode) {
             Mode.ABC -> abcRows
             Mode.QWERTY -> qwertyRows
+            Mode.EN -> enRows
             Mode.NUM -> numRows
         }
 
         val rowHeight = when (currentMode) {
             Mode.ABC -> dp(54)
             Mode.QWERTY -> dp(68)
+            Mode.EN -> dp(60)
             Mode.NUM -> dp(62)
         }
 
         val fontSize = when (currentMode) {
             Mode.ABC -> 24f
             Mode.QWERTY -> 20f
+            Mode.EN -> 24f
             Mode.NUM -> 28f
         }
+
+        val locale = if (currentMode == Mode.EN) Locale.US else Locale("ru", "RU")
 
         for (row in rows) {
             val rowLayout = createRow(rowHeight)
             for (symbol in row) {
-                rowLayout.addView(createKey(symbol, symbol, 1f, Color.parseColor("#1A1A1A"), Color.YELLOW, fontSize))
+                val isLetter = symbol.length == 1 && symbol[0].isLetter()
+                val displayLabel = if (isLetter && !isUpperCase) symbol.lowercase(locale) else symbol
+                rowLayout.addView(createKey(displayLabel, symbol, 1f, Color.parseColor("#1A1A1A"), Color.YELLOW, fontSize))
             }
             keysContainer.addView(rowLayout)
         }
 
         val bottomBar = createRow(dp(60))
         val numLabel = if (currentMode == Mode.NUM) "АБВ" else "123"
-        bottomBar.addView(createKey(numLabel, "TOGGLE_NUM", 1.1f, Color.parseColor("#333300"), Color.YELLOW, 18f))
+        bottomBar.addView(createKey(numLabel, "TOGGLE_NUM", 1.0f, Color.parseColor("#333300"), Color.YELLOW, 17f))
 
-        val layoutLabel = if (currentMode == Mode.QWERTY) "АБВ" else "ЙЦУ"
-        bottomBar.addView(createKey(layoutLabel, "TOGGLE_LAYOUT", 1.1f, Color.parseColor("#333300"), Color.YELLOW, 18f))
+        val layoutLabel = when (currentMode) {
+            Mode.ABC -> "ЙЦУ"
+            Mode.QWERTY -> "EN"
+            Mode.EN -> "АБВ"
+            Mode.NUM -> "ЯЗЫК"
+        }
+        bottomBar.addView(createKey(layoutLabel, "TOGGLE_LAYOUT", 1.0f, Color.parseColor("#333300"), Color.YELLOW, 17f))
 
-        bottomBar.addView(createKey("ПРОБЕЛ", "SPACE", 2.4f, Color.parseColor("#222222"), Color.WHITE, 20f))
-        bottomBar.addView(createKey("↵ ВВОД", "ENTER", 1.3f, Color.parseColor("#004400"), Color.WHITE, 18f))
+        val shiftBg = if (isUpperCase) Color.parseColor("#006600") else Color.parseColor("#333300")
+        val shiftText = if (isUpperCase) Color.WHITE else Color.YELLOW
+        bottomBar.addView(createKey("⬆", "SHIFT", 0.9f, shiftBg, shiftText, 22f))
+
+        bottomBar.addView(createKey("ПРОБЕЛ", "SPACE", 2.1f, Color.parseColor("#222222"), Color.WHITE, 18f))
+        bottomBar.addView(createKey("↵ ВВОД", "ENTER", 1.2f, Color.parseColor("#004400"), Color.WHITE, 17f))
         keysContainer.addView(bottomBar)
     }
-
+    
     private fun createRow(heightPx: Int): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -234,8 +298,7 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
         }
         previewText.text = "Ведите пальцем по буквам"
     }
-
-    private fun findKeyAt(x: Float, y: Float): KeyButton? {
+        private fun findKeyAt(x: Float, y: Float): KeyButton? {
         val rootLoc = IntArray(2)
         rootLayout.getLocationOnScreen(rootLoc)
         val screenX = rootLoc[0] + x
@@ -265,20 +328,31 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             }
             "SPACE" -> "Пробел"
             "ENTER" -> "Ввод"
+            "SHIFT" -> if (isUpperCase) "Выключить заглавные" else "Заглавная буква"
             "TOGGLE_NUM" -> if (currentMode == Mode.NUM) "Буквы" else "Цифры"
-            "TOGGLE_LAYOUT" -> if (currentMode == Mode.QWERTY) "Алфавит" else "Раскладка йцукен"
+            "TOGGLE_LAYOUT" -> when (currentMode) {
+                Mode.ABC -> "Раскладка йцукен"
+                Mode.QWERTY -> "Английский"
+                Mode.EN -> "Русский алфавит"
+                Mode.NUM -> "Сменить язык"
+            }
             "." -> "Точка"
             "," -> "Запятая"
             "?" -> "Вопросительный знак"
             "!" -> "Восклицательный знак"
             "+" -> "Плюс"
             "-" -> "Минус"
+            "_" -> "Подчёркивание"
             "@" -> "Собака"
-            else -> key.label.lowercase(Locale("ru", "RU"))
+            else -> {
+                val upperAction = key.action.uppercase(Locale.US)
+                val baseName = latinNames[upperAction] ?: key.action.lowercase(Locale("ru", "RU"))
+                val isLetter = key.action.length == 1 && key.action[0].isLetter()
+                if (isLetter && isUpperCase) "Большая $baseName" else baseName
+            }
         }
-    }
 
-    private fun executeKey(key: KeyButton) {
+        private fun executeKey(key: KeyButton) {
         val ic = currentInputConnection ?: return
         when (key.action) {
             "VOICE" -> toggleVoiceInput()
@@ -295,6 +369,9 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             "SPACE" -> {
                 ic.commitText(" ", 1)
                 speak("Пробел")
+                val wasUpper = isUpperCase
+                checkAutoCaps()
+                if (wasUpper != isUpperCase) buildKeyboard()
             }
             "ENTER" -> {
                 val actionId = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
@@ -306,19 +383,46 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
                 }
                 speak("Готово")
             }
-            "TOGGLE_NUM" -> {
-                currentMode = if (currentMode == Mode.NUM) Mode.ABC else Mode.NUM
+            "SHIFT" -> {
+                isUpperCase = !isUpperCase
                 buildKeyboard()
-                speak(if (currentMode == Mode.NUM) "Цифры" else "Алфавит")
+                speak(if (isUpperCase) "Заглавные включены" else "Строчные")
+            }
+            "TOGGLE_NUM" -> {
+                currentMode = if (currentMode == Mode.NUM) lastTextMode else Mode.NUM
+                buildKeyboard()
+                speak(if (currentMode == Mode.NUM) "Цифры" else "Буквы")
             }
             "TOGGLE_LAYOUT" -> {
-                currentMode = if (currentMode == Mode.QWERTY) Mode.ABC else Mode.QWERTY
+                currentMode = when (currentMode) {
+                    Mode.ABC -> Mode.QWERTY
+                    Mode.QWERTY -> Mode.EN
+                    Mode.EN -> Mode.ABC
+                    Mode.NUM -> Mode.ABC
+                }
+                lastTextMode = currentMode
                 buildKeyboard()
-                speak(if (currentMode == Mode.QWERTY) "Раскладка йцукен" else "Алфавит")
+                val modeName = when (currentMode) {
+                    Mode.ABC -> "Русский алфавит"
+                    Mode.QWERTY -> "Раскладка йцукен"
+                    Mode.EN -> "Английский"
+                    Mode.NUM -> "Цифры"
+                }
+                speak(modeName)
             }
             else -> {
-                val charToInsert = key.action.lowercase(Locale("ru", "RU"))
+                val locale = if (currentMode == Mode.EN) Locale.US else Locale("ru", "RU")
+                val isLetter = key.action.length == 1 && key.action[0].isLetter()
+                val charToInsert = if (isLetter && isUpperCase) {
+                    key.action.uppercase(locale)
+                } else {
+                    key.action.lowercase(locale)
+                }
                 ic.commitText(charToInsert, 1)
+                if (isLetter && isUpperCase) {
+                    isUpperCase = false
+                    buildKeyboard()
+                }
             }
         }
     }
@@ -381,9 +485,8 @@ class MamaKeyboardService : InputMethodService(), TextToSpeech.OnInitListener {
             isListening = false
             speak("Голосовой ввод недоступен на этом телефоне")
         }
-    }
 
-    private fun speak(text: String) {
+        private fun speak(text: String) {
         if (ttsReady) {
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "key_${System.currentTimeMillis()}")
         }
